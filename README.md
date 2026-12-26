@@ -1,4 +1,4 @@
-# Shorts Clipper
+# Shorts Clipper:https://video-clipper-3qfd.onrender.com/
 
 Paste video links, the app finds hook moments, cuts vertical captioned Shorts, lets you review them, then uploads to YouTube.
 

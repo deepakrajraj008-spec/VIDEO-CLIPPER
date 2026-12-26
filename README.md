@@ -1,65 +1,43 @@
-# VIDEO-CLIPPER
- ek aisa tool ya app hai jo kisi lambe video (jaise podcast, interview, lecture ya livestream) ko kaatkar ya AI se highlight nikal kar YouTube Shorts, Instagram Reels, ya WhatsApp Status ke liye chhote-chhote clips mein badal deta hai.
- 
-Video Clipper
+# Shorts Clipper
 
-A lightweight Video Clipper tool that turns long-form videos (podcasts, lectures, interviews, or livestreams) into short, ready-to-share clips for YouTube Shorts, Instagram Reels, and WhatsApp Status with consistent resolution, headings, and automatic thumbnails.
+Paste video links, the app finds hook moments, cuts vertical captioned Shorts, lets you review them, then uploads to YouTube.
 
-Features
+**Use only videos you own or have written permission to clip.** The app asks for the creator name and your proof of permission and saves them in `permissions_log.csv`.
 
-• Fast Clipping: Split long videos by custom start/end timestamps or fixed duration.
-• Constant Resolution & Cropping: Resize and crop horizontal footage into vertical (9:16), square (1:1), or custom dimensions.
-• Heading Overlay: Burn clean title text or headings directly onto each clip.
-• Automatic Thumbnail: Generate a thumbnail frame automatically for every exported clip.
-• Cross-Platform Workflow: Works on laptop, Google Colab, or Android via Termux using FFmpeg.
+## One-time setup (Windows)
 
-Tech Stack
+1. Install Python (python.org). Tick **"Add Python to PATH"**.
+2. Double-click **setup.bat**. It creates the `venv` folder, installs the packages, and downloads FFmpeg into the `ffmpeg` folder (about 200 MB, one time).
+3. Get a free Gemini API key at Google AI Studio.
+4. YouTube upload access (Google Cloud Console):
+   - Create a project and enable **YouTube Data API v3**.
+   - OAuth consent screen: choose External, add your own Google account as a **test user**.
+   - Credentials > Create credentials > OAuth client ID > **Desktop app**.
+   - Download the JSON file. You will upload it in the app's sidebar as `client_secret.json`.
 
-• Video Engine: FFmpeg
-• Scripting: Python / Shell
-• Environment: Local terminal, Google Colab, or Termux (Android)
+Mac/Linux: `brew install ffmpeg` (or your package manager), then `pip install -r requirements.txt`.
 
-Project Structure
+## Run
 
-Download diagram SVG
-ASCII
-video-clipper/
-├── input/          # Source long-form videos
-├── output/         # Generated clips and thumbnails
-├── clipper.py      # Main clipping script
-├── requirements.txt
-└── README.md
+Double-click **start.bat** (or run `streamlit run app.py`).
 
-Setup
+The sidebar's **System check** shows whether FFmpeg and Deno were found.
 
-1. Clone the repository:
-bash
-git clone https://github.com<your-username>/video-clipper.git
-cd video-clipper
-Use code with caution.
-2. Install FFmpeg:
-• Ubuntu / Debian / Google Colab:bash
-sudo apt update && sudo apt install -y ffmpeg
-Use code with caution.
-• Android (Termux):bash
-pkg update && pkg install -y ffmpeg python
-• Windows: Download and install via winget install Gyan.FFmpeg.
-3. Install Python dependencies (if your script uses any):
-bash
-pip install -r requirements.txt
+A page opens in your browser.
 
+## Daily use
 
-Usage
+1. Sidebar: paste your Gemini key, upload `client_secret.json` (first time only).
+2. Tab 1: paste links, creator name, proof of permission, tick the box, click **Find hook moments**.
+3. Tick the clip ideas you like (adjust start/end if needed) and click **Cut selected clips**.
+4. Tab 2: watch each clip, edit title/description, choose visibility, click **Upload to YouTube**.
+   The first upload opens a browser window to log in to your channel.
 
-1. Cut, Crop to 9:16, and Overlay a Heading
+## Notes
 
-bash
-ffmpeg -ss 00:01:00 -t 30 -i input/source.mp4 \
-  -vf "crop=ih*9/16:ih,scale=1080:1920,drawtext=text='Clip Heading':fontcolor=white:fontsize=54:x=(w-text_w)/2:y=120" \
-  -c:v libx264 -preset fast -crf 23 -c:a aac output/clip_01.mp4
-Use code with caution.
-
-2. Extract an Automatic Thumbnail
-
-bash
-ffmpeg -ss 00:00:02 -i output/clip_01.mp4 -frames:v 1 output/clip_01_thumb.jpg
+- Visibility defaults to `private` so you can check the clip in YouTube Studio before making it public.
+- Uploads from a new, unverified API project may be forced to private until Google audits it. Check YouTube's current API rules.
+- The default API quota allows only a handful of uploads per day.
+- Aim for 2-4 good clips a day, not dozens.
+- Transcribing is slow on weak laptops. Use the `tiny` or `base` Whisper model.
+- Keys are only held in the browser session. `token.json` (your YouTube login) is saved in this folder, so don't share the folder.

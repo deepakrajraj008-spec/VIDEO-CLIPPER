@@ -4,6 +4,8 @@ Run:  streamlit run app.py
 Use ONLY with videos you own or have permission to clip.
 """
 import csv
+import base64
+import hashlib
 import html
 import datetime as dt
 import json
@@ -11,6 +13,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -34,6 +37,68 @@ st.session_state.setdefault("cands", [])
 st.session_state.setdefault("trans", {})
 st.session_state.setdefault("clips", [])
 st.session_state.setdefault("run", 0)
+
+BRAND_LOGO = base64.b64encode((APP_DIR / "clipper-logo.svg").read_bytes()).decode("ascii")
+st.markdown(
+    f"""
+    <style>
+    [data-testid="stAppViewContainer"] {{
+        background:
+            radial-gradient(850px circle at 8% 0%, rgba(37, 99, 235, .13), transparent 58%),
+            radial-gradient(760px circle at 100% 10%, rgba(124, 58, 237, .11), transparent 55%);
+    }}
+    [data-testid="stAppViewContainer"]::after {{
+        content: "";
+        position: fixed;
+        width: min(62vw, 680px);
+        aspect-ratio: 1;
+        top: 54%;
+        left: 58%;
+        transform: translate(-50%, -50%);
+        background: url("data:image/svg+xml;base64,{BRAND_LOGO}") center / contain no-repeat;
+        opacity: .045;
+        pointer-events: none;
+        z-index: 0;
+    }}
+    [data-testid="stAppViewContainer"] > .main {{
+        position: relative;
+        z-index: 1;
+    }}
+    .clipper-brand {{
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin: 0 0 1.25rem;
+    }}
+    .clipper-brand img {{
+        width: 68px;
+        height: 68px;
+        filter: drop-shadow(0 8px 18px rgba(37, 99, 235, .24));
+    }}
+    .clipper-brand h1 {{
+        margin: 0;
+        font-size: 2rem;
+        letter-spacing: -.04em;
+    }}
+    .clipper-brand p {{
+        margin: .25rem 0 0;
+        opacity: .72;
+    }}
+    @media (max-width: 640px) {{
+        [data-testid="stAppViewContainer"]::after {{
+            width: 90vw;
+            left: 50%;
+            opacity: .035;
+        }}
+    }}
+    </style>
+    <div class="clipper-brand">
+        <img src="data:image/svg+xml;base64,{BRAND_LOGO}" alt="Shorts Clipper logo">
+        <div><h1>Shorts Clipper</h1><p>Find the moment. Make it a Short.</p></div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
 
 # ---------------------------------------------------------------- FFmpeg / tools
@@ -77,6 +142,29 @@ def need_ffmpeg():
     if not FFMPEG:
         raise RuntimeError("FFmpeg was not found. Run setup.bat again (it downloads FFmpeg into the 'ffmpeg' folder).")
     return FFMPEG
+
+
+def compress_image(image_data, extension, quality):
+    """Convert an uploaded image to WebP and return the compressed bytes."""
+    with tempfile.TemporaryDirectory(prefix="image-compress-", dir=WORK) as temp_dir:
+        source = Path(temp_dir) / f"source.{extension}"
+        output = Path(temp_dir) / "compressed.webp"
+        source.write_bytes(image_data)
+        cmd = [
+            need_ffmpeg(), "-y", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-i", str(source), "-frames:v", "1", "-c:v", "libwebp",
+            "-quality", str(quality), "-compression_level", "6", str(output),
+        ]
+        try:
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+        except subprocess.TimeoutExpired as exc:
+            raise RuntimeError("Image compression took too long. Try a smaller image.") from exc
+        if result.returncode != 0:
+            detail = result.stderr.strip()[-800:]
+            raise RuntimeError("Could not compress this image." + (f" {detail}" if detail else ""))
+        if not output.is_file() or output.stat().st_size == 0:
+            raise RuntimeError("FFmpeg did not produce a compressed image.")
+        return output.read_bytes()
 
 
 # ---------------------------------------------------------------- helpers
@@ -441,10 +529,9 @@ with st.sidebar:
     st.write("Deno (YouTube downloads): " + ("found" if shutil.which("deno") else "not found - run setup.bat"))
     st.caption("Keys stay on this computer. Nothing is sent anywhere except to Google and the video sites.")
 
-st.title("Shorts Clipper")
 if not FFMPEG:
     st.error("FFmpeg is missing, so downloading, transcribing and cutting will fail. Close this window and run setup.bat.")
-tab1, tab2 = st.tabs(["1. Find clips", "2. Review and upload"])
+tab1, tab2, tab3 = st.tabs(["1. Find clips", "2. Review and upload", "3. Image compressor"])
 
 # ---------------------------------------------------------------- tab 1
 with tab1:
@@ -583,3 +670,65 @@ with tab2:
                         form.success(f"Uploaded: https://youtube.com/shorts/{vid_id}")
                     except Exception as ex:
                         form.error(str(ex))
+
+# ---------------------------------------------------------------- tab 3
+with tab3:
+    st.subheader("Compress an image")
+    st.caption("Convert an image to WebP and download a smaller file. Images are processed on this app server; temporary files are removed after compression.")
+    image_upload = st.file_uploader(
+        "Choose an image (JPG, PNG, WebP, BMP or TIFF)",
+        type=["jpg", "jpeg", "png", "webp", "bmp", "tif", "tiff"],
+        key="image_compressor_upload",
+    )
+    image_quality = st.slider("WebP quality", 30, 95, 78, help="Lower quality creates smaller files.")
+
+    if image_upload:
+        image_bytes = image_upload.getvalue()
+        if len(image_bytes) > 20 * 1024 * 1024:
+            st.error("Image is larger than 20 MB. Choose a smaller file.")
+            st.session_state.pop("compressed_image", None)
+        else:
+            signature = hashlib.sha256(image_bytes).hexdigest() + f":{image_quality}"
+            saved_image = st.session_state.get("compressed_image")
+            if saved_image and saved_image["signature"] != signature:
+                st.session_state.pop("compressed_image", None)
+
+            before, after = st.columns(2)
+            with before:
+                st.image(image_bytes, caption=f"Original · {len(image_bytes) / 1024:.1f} KB", use_container_width=True)
+            with after:
+                saved_image = st.session_state.get("compressed_image")
+                if saved_image:
+                    saved_bytes = saved_image["data"]
+                    reduction = max(0, round((1 - len(saved_bytes) / len(image_bytes)) * 100))
+                    st.image(saved_bytes, caption=f"WebP · {len(saved_bytes) / 1024:.1f} KB · {reduction}% smaller", use_container_width=True)
+                else:
+                    st.info("Compress to preview the WebP result.")
+
+            if st.button("Compress image", type="primary", key="compress_image_button"):
+                extension = Path(image_upload.name).suffix.lower().lstrip(".")
+                if extension == "jpeg":
+                    extension = "jpg"
+                try:
+                    with st.spinner("Compressing image..."):
+                        compressed_data = compress_image(image_bytes, extension, image_quality)
+                    st.session_state["compressed_image"] = {
+                        "signature": signature,
+                        "data": compressed_data,
+                    }
+                    st.rerun()
+                except Exception as exc:
+                    st.error(str(exc))
+
+            saved_image = st.session_state.get("compressed_image")
+            if saved_image and saved_image["signature"] == signature:
+                output_name = Path(image_upload.name).stem + "-compressed.webp"
+                st.download_button(
+                    "Download compressed WebP",
+                    data=saved_image["data"],
+                    file_name=output_name,
+                    mime="image/webp",
+                    key="download_compressed_image",
+                )
+    else:
+        st.session_state.pop("compressed_image", None)

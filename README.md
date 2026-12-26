@@ -32,6 +32,7 @@ A page opens in your browser.
 3. Tick the clip ideas you like (adjust start/end if needed) and click **Cut selected clips**.
 4. Tab 2: watch each clip, edit title/description, choose visibility, click **Upload to YouTube**.
    The first upload opens a browser window to log in to your channel.
+5. Tab 3: upload an image, choose WebP quality, then compress and download it. Images are processed temporarily on the app server; files are not kept after compression.
 
 ## Notes
 
